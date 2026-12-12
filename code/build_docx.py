@@ -71,11 +71,14 @@ def add_runs(par, text, base=10):
             r.font.size = Pt(base)
 
 
+BODY_SPACING = 1.5   # line spacing of body text; build(line_spacing=2) for journals that ask for double spacing
+
+
 def para(doc, text, base=10, space_after=6, align=None, style=None):
     p = doc.add_paragraph(style=style)
     add_runs(p, text, base)
     p.paragraph_format.space_after = Pt(space_after)
-    p.paragraph_format.line_spacing = 1.5 if base >= 10 else 1.15
+    p.paragraph_format.line_spacing = BODY_SPACING if base >= 10 else 1.15
     if align:
         p.alignment = align
     return p
@@ -318,7 +321,9 @@ def render_tail(doc, text):
 
 
 def build(md_path='manuscript/Manuscript.md', out='Manuscript_with_figures.docx', tail_md=None,
-          numbering=False):
+          numbering=False, line_spacing=1.5):
+    global BODY_SPACING
+    BODY_SPACING = line_spacing
     md = open(md_path, encoding='utf-8').read()
     legends = parse_legends(md)
 
@@ -423,6 +428,7 @@ def build(md_path='manuscript/Manuscript.md', out='Manuscript_with_figures.docx'
         add_numbering(doc)
     set_properties(doc, out)
     doc.save(out)
+    BODY_SPACING = 1.5        # the additional file built next keeps the default
     return out, sorted(placed), legends
 
 

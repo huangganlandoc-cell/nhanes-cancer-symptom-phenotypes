@@ -9,7 +9,8 @@ change to the source propagates everywhere with one command.
     python3 code/build_journal_variant.py --list
 
 Each variant writes submission/<folder>/manuscript_source.md (the derived markdown, kept for the
-record) plus the Word files, figures and additional files, numbered in upload order.
+record) plus the Word files, figures and additional files, numbered in upload order, and copies the
+files to upload, under conventional names, into submission/<folder>/upload.
 """
 import argparse, datetime, json, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
@@ -88,6 +89,11 @@ def supplementary_wording(md, style):
         md = md.replace("**Additional file 1.**", "**Supplementary Material 1.**")
         md = md.replace("**Additional file 2.**", "**Supplementary Material 2.**")
         md = md.replace("(Additional file 2)", "(Supplementary Material 2)")
+        # every mention says "Supplementary": BMC's technical check takes a bare "Table S11" for a main-text table
+        # and asks for its caption; the manifest below "## Display items" keeps the bare keys build_docx expects
+        body, sep, manifest = md.partition("## Display items")
+        body = re.sub(r"(?<!Supplementary )\b(Tables?|Figs?\.|Figures?) (S\d)", r"Supplementary \1 \2", body)
+        md = body + sep + manifest
         assert "Additional file" not in md.partition("## Display items")[0], "an Additional file reference survived"
     if style == "wiley":
         # Wiley (Cancer Medicine): supporting files are Data S1 (figures and tables) and Data S2 (STROBE);
@@ -129,14 +135,55 @@ def references(md, style, tmp):
     return tmp.read_text(encoding="utf-8")
 
 
+def upload_folder(out, supp):
+    """Copy the files to upload into <folder>/upload under conventional names, without the upload-order
+    prefix, so that the folder holds nothing else (the notes and the derived markdown stay outside).
+    Word and PDF titles are reset to the new names."""
+    from docx import Document
+    import build_docx
+    up = out / "upload"
+    up.mkdir(exist_ok=True)
+    kinds = (".docx", ".png", ".pdf")
+    for f in up.iterdir():                     # earlier copies made by this function
+        if f.suffix in kinds:
+            f.unlink()
+    rename = {"Additional_file_1": "Supplementary_Material_1",
+              "Additional_file_2_STROBE_checklist": "Supplementary_Material_2_STROBE_checklist"}
+    for f in sorted(out.iterdir()):
+        if f.suffix not in kinds or not re.match(r"\d\d_", f.name):
+            continue
+        stem = f.stem[3:]
+        if supp == "supplementary":           # the manuscript cites these as Supplementary Material 1 and 2
+            stem = rename.get(stem, stem)
+        dst = up / (stem + f.suffix)
+        if f.suffix == ".docx":
+            shutil.copy(f, dst)
+            d = Document(str(dst))
+            build_docx.set_properties(d, dst)
+            d.save(str(dst))
+        elif f.suffix == ".pdf":
+            from pypdf import PdfReader, PdfWriter
+            reader = PdfReader(str(f))
+            writer = PdfWriter()
+            writer.append(reader)
+            meta = {k: v for k, v in (reader.metadata or {}).items()}
+            meta["/Title"] = stem
+            writer.add_metadata(meta)
+            writer.write(str(dst)); writer.close()
+        else:
+            shutil.copy(f, dst)
+    return up
+
+
 # --------------------------------------------------------------------------- variants
 VARIANTS = {
-    "bmc_cancer": dict(numbering=True, folder="BMC_Cancer", journal="BMC Cancer", refs="bmc", abstract="structured",
-                       supp="additional", notes="the source is already in this journal's style"),
+    # BMC series: double line spacing, line and page numbers, no page breaks ("Preparing main manuscript text")
+    "bmc_cancer": dict(numbering=True, line_spacing=2, folder="BMC_Cancer", journal="BMC Cancer", refs="bmc",
+                       abstract="structured", supp="additional", notes="the source is already in this journal's style"),
     # BMC Public Health: requirements identical to BMC Cancer, but its recent NHANES papers cite
     # "Supplementary Table S1" rather than "Additional file 1: Table S1", so follow that practice
-    "bmc_public_health": dict(numbering=True, folder="BMC_Public_Health", journal="BMC Public Health", refs="bmc",
-                              abstract="structured", supp="supplementary",
+    "bmc_public_health": dict(numbering=True, line_spacing=2, folder="BMC_Public_Health", journal="BMC Public Health",
+                              refs="bmc", abstract="structured", supp="supplementary",
                               notes="BMC series format; no public-database clause; supplementary wording"),
     # Scientific Reports: unstructured abstract of 200 words, Nature referencing, no abbreviations
     # list, ethics inside the Methods, and a 4,500-word main text (Methods excluded) that the
@@ -240,7 +287,7 @@ def build(key, out_root=Path("submission")):
         subprocess.run([sys.executable, "-c",
                         "import sys; sys.path.insert(0, 'code'); import build_docx; "
                         f"build_docx.build({str(src)!r}, {str(out / '02_Manuscript.docx')!r}, tail_md={tail!r}, "
-                        f"numbering={bool(v.get('numbering'))}); "
+                        f"numbering={bool(v.get('numbering'))}, line_spacing={v.get('line_spacing', 1.5)}); "
                         f"build_docx.build_additional_file({str(src)!r}, {str(supp)!r}, title={title!r}, "
                         f"label_prefix={prefix!r}, intro={intro!r})"],
                        check=True, stdout=subprocess.DEVNULL)
@@ -284,9 +331,14 @@ def build(key, out_root=Path("submission")):
         pandoc(body, out / "01_Cover_letter.docx", f"Cover letter - {v['journal']}")
     else:
         print(f"   (no cover letter yet: write {letter})")
+    up = upload_folder(out, v["supp"])
     print(f"{v['journal']}: {out}/")
     for f in sorted(out.iterdir()):
-        print(f"   {f.name:46s} {f.stat().st_size / 1024:7.0f} KB")
+        if f.is_file():
+            print(f"   {f.name:46s} {f.stat().st_size / 1024:7.0f} KB")
+    print(f"   files to upload, in {up}/:")
+    for f in sorted(up.iterdir()):
+        print(f"      {f.name:43s} {f.stat().st_size / 1024:7.0f} KB")
 
 
 if __name__ == "__main__":
