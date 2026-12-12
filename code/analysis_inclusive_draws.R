@@ -1,9 +1,9 @@
 ## NOT USED FOR THE MANUSCRIPT. With all covariates in the membership model this analysis could not
 ## be completed (one start ran > 45 min; two starts did not finish in 4 min; NaN variances), and a
 ## single start converged to a degenerate solution. The pre-specified fallback is
-## code/analysis_inclusive_draws_score.R (review/step2_analysis_plan.md, deviations 8-9).
+## code/analysis_inclusive_draws_score.R (analysis_plans/step2_analysis_plan_2026-09-18_original_zh.md, deviations 8-9).
 ## Inclusive pseudo-class draws (Bray, Lanza and Tan 2015), specified as in
-## review/step2_analysis_plan.md, section 1.2: the membership model of the latent class
+## analysis_plans/step2_analysis_plan_2026-09-18_original_zh.md, section 1.2: the membership model of the latent class
 ## analysis includes the death indicator, the Nelson-Aalen cumulative hazard at each
 ## participant's follow-up time (White and Royston 2009) and all covariates of the
 ## analysis model (Model 3; Model 4). 100 draws, survey-weighted Cox, Rubin's rules.

@@ -1,6 +1,6 @@
 ## Functions for the bias-adjusted (ML three-step) latent class - survival analysis,
 ## bivariate residuals and inclusive pseudo-class draws.
-## Plan written before any result was seen: review/step2_analysis_plan.md
+## Plan written before any result was seen: analysis_plans/step2_analysis_plan_2026-09-18_original_zh.md
 ##
 ## ML three-step (Vermunt 2010; Bakk, Tekle and Vermunt 2013) with a Cox step-3 model:
 ##   step 1  measurement model (symptoms only) -> posteriors p_it

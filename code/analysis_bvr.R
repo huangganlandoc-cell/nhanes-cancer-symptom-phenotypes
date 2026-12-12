@@ -1,6 +1,6 @@
 ## Local independence of the 4-class measurement model: bivariate residuals (BVR)
 ## for all 55 indicator pairs = Pearson X^2 of the observed versus model-implied two-way
-## table divided by its degrees of freedom (review/step2_analysis_plan.md, section 2).
+## table divided by its degrees of freedom (analysis_plans/step2_analysis_plan_2026-09-18_original_zh.md, section 2).
 ## Run from the project root:  Rscript code/analysis_bvr.R
 source("code/three_step_functions.R")
 suppressPackageStartupMessages(library(poLCA))

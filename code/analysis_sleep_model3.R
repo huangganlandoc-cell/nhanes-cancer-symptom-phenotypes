@@ -1,5 +1,5 @@
 ## Sleep duration under the Model 3 covariate set without phenotype, the model used for
-## Table 3 and Figure S3 (review/step2_analysis_plan.md, section 3).
+## Table 3 and Figure S3 (analysis_plans/step2_analysis_plan_2026-09-18_original_zh.md, section 3).
 ## Run from the project root:  Rscript code/analysis_sleep_model3.R
 suppressPackageStartupMessages({library(survey); library(survival); library(Hmisc)})
 options(survey.lonely.psu = "adjust")

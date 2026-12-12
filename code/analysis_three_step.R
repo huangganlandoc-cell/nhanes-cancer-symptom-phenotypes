@@ -1,6 +1,6 @@
 ## Bias-adjusted (ML three-step) phenotype-mortality estimates, with the validation checks
 ## and design-based (JKn replicate-weight) standard errors set out in
-## review/step2_analysis_plan.md (written before any of these results were seen).
+## analysis_plans/step2_analysis_plan_2026-09-18_original_zh.md (written before any of these results were seen).
 ##
 ## Run from the project root, in stages:
 ##   Rscript code/analysis_three_step.R fit   # point estimates + checks 1 and local-maximum check

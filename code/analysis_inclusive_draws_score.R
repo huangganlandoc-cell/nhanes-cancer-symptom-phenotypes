@@ -1,8 +1,8 @@
-## FALLBACK VERSION (review/step2_analysis_plan.md, section 1.2, last bullet): the covariates enter
+## FALLBACK VERSION (analysis_plans/step2_analysis_plan_2026-09-18_original_zh.md, section 1.2, last bullet): the covariates enter
 ## the membership model as one prognostic score (linear predictor of a Cox model without phenotype)
 ## because the full-covariate membership model did not finish in reasonable time.
 ## Inclusive pseudo-class draws (Bray, Lanza and Tan 2015), specified as in
-## review/step2_analysis_plan.md, section 1.2: the membership model of the latent class
+## analysis_plans/step2_analysis_plan_2026-09-18_original_zh.md, section 1.2: the membership model of the latent class
 ## analysis includes the death indicator, the Nelson-Aalen cumulative hazard at each
 ## participant's follow-up time (White and Royston 2009) and all covariates of the
 ## analysis model (Model 3; Model 4). 100 draws, survey-weighted Cox, Rubin's rules.
