@@ -6,7 +6,7 @@ as captions). Supplementary items follow the references.
 
 Run from the project root:  python3 code/build_docx.py
 """
-import re, csv, datetime
+import re, csv, datetime, os, subprocess, sys
 from pathlib import Path
 from docx import Document
 from docx.shared import Pt, Inches, RGBColor
@@ -16,21 +16,35 @@ from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
 
 FIG_FILES = {
-    "Figure 1": "figures/Figure1_symptom_phenotypes.png",
-    "Figure 2": "figures/Figure2_survival_curves.png",
-    "Figure 3": "figures/Figure3_sensitivity.png",
+    "Figure 1": "figures/Figure1_analysis_flow.png",
+    "Figure 2": "figures/Figure2_symptom_classes.png",
+    "Figure 3": "figures/Figure3_survival_curves.png",
     "Figure S1": "supplementary/FigureS1_participant_flow.png",
-    "Figure S2": "supplementary/FigureS2_subgroups.png",
-    "Figure S3": "supplementary/FigureS3_dose_response.png",
+    "Figure S2": "supplementary/FigureS2_replicate_distributions.png",
+    "Figure S3": "supplementary/FigureS3_sensitivity_grid.png",
+    "Figure S4": "supplementary/FigureS4_cumulative_incidence.png",
+    "Figure S5": "supplementary/FigureS5_subgroups.png",
 }
 TBL_FILES = {
-    "Table 1": "tables/Table1_weighted_baseline.csv",
-    "Table 2": "tables/Table2_main_cox.csv",
-    "Table 3": "tables/Table3_single_symptom_exposures.csv",
-    "Table 4": "tables/Table4_robustness.csv",
+    "Table 1": "tables/Table1_characteristics.csv",
+    "Table 2": "tables/Table2_hazard_ratios.csv",
+    "Table 3": "tables/Table3_configuration_severity.csv",
 }
-FIG_W = {"Figure 1": 6.4, "Figure 2": 3.7, "Figure 3": 6.5,
-         "Figure S1": 5.9, "Figure S2": 5.4, "Figure S3": 6.2}
+FIG_W = {"Figure 1": 6.2, "Figure 2": 6.4, "Figure 3": 5.0,
+         "Figure S1": 5.8, "Figure S2": 6.4, "Figure S3": 6.4, "Figure S4": 6.4, "Figure S5": 6.0}
+SUPP_METHODS = "manuscript/supplementary_methods.md"   # text placed at the start of Additional file 1
+
+
+def word_pdf(docx_path, pdf_path):
+    """Export a Word file to PDF through Microsoft Word, so that its pages are those of the file submitted. The
+    environment variable WORD2PDF names the converter, a Python script called as: converter in.docx out.pdf"""
+    converter = os.environ.get("WORD2PDF")
+    if not converter:
+        sys.exit("set WORD2PDF to a Python script that exports a .docx to PDF through Microsoft Word "
+                 "(arguments: in.docx out.pdf)")
+    subprocess.run([sys.executable, converter, str(Path(docx_path).resolve()), str(pdf_path)], check=True,
+                   stdout=subprocess.DEVNULL)
+    return Path(pdf_path)
 
 
 # ---------------------------------------------------------------- legends
@@ -44,8 +58,25 @@ def parse_legends(md):
 
 # ---------------------------------------------------------------- inline runs
 def add_runs(par, text, base=10):
-    """Render **bold**, *italic*, `code`, and superscript digits after ×10."""
+    """Render **bold**, *italic*, `code`, superscript digits after ×10, and ==highlighted== text (used only for the
+    marked-up copy of a revised manuscript, in which new or changed sentences are highlighted)."""
     text = text.replace('\u2212', '-')
+    if '==' in text:
+        from docx.enum.text import WD_COLOR_INDEX
+        for n, seg in enumerate(text.split('==')):
+            k = len(par.runs)
+            _add_plain_runs(par, seg, base)
+            if n % 2:
+                for r in par.runs[k:]:
+                    r.font.highlight_color = WD_COLOR_INDEX.YELLOW
+    else:
+        _add_plain_runs(par, text, base)
+    for r in par.runs:
+        if r.font.size is None:
+            r.font.size = Pt(base)
+
+
+def _add_plain_runs(par, text, base):
     for tok in re.split(r'(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)', text):
         if not tok:
             continue
@@ -66,9 +97,6 @@ def add_runs(par, text, base=10):
                     r = par.add_run(piece.translate(tr)); r.font.superscript = True
                 else:
                     par.add_run(piece)
-    for r in par.runs:
-        if r.font.size is None:
-            r.font.size = Pt(base)
 
 
 BODY_SPACING = 1.5   # line spacing of body text; build(line_spacing=2) for journals that ask for double spacing
@@ -150,13 +178,7 @@ HEADERS = {"k": "Classes", "logLik": "Log-likelihood", "entropy": "Entropy", "mi
            "subgroup": "Subgroup", "events": "Deaths", "p": "P", "p_bh": "BH-adjusted P",
            "joint_p_phenotype": "Joint P, phenotype", "joint_p_11_indicators": "Joint P, 11 indicators",
            "Pearson X2": "Pearson \u03c7\u00b2", "BVR": "Bivariate residual"}
-TABLE_HEADERS = {"Table S2": {"model": "Covariate set", "term": "Phenotype"},
-                 "Table S8": {"": "Indicator"},
-                 "Table S9": {"model": "Model", "term": "Term"}}
-S9_MODELS = {"1 phenotype only": "A. Phenotype only", "2 PHQ-9 continuous only": "B. PHQ-9 score only (linear)",
-             "3 phenotype + PHQ-9 continuous": "C. Phenotype + PHQ-9 score (linear)",
-             "4 phenotype + PHQ-9 spline": "D. Phenotype + PHQ-9 score (spline)",
-             "6 all 11 indicators + phenotype": "E. Phenotype + all 11 indicators"}
+TABLE_HEADERS = {}
 CELL_TEXT = [("I(phq9_score/5)", "PHQ-9 score (per 5 points)"), ("JKn", "jackknife"), ("chi2=", "\u03c7\u00b2 = "),
              ("kg/m2", "kg/m\u00b2"), ("NH White", "Non-Hispanic White"), ("NH Black", "Non-Hispanic Black"),
              ("report a sleep complaint", "with previously reported sleep trouble"), (" since dx", " since diagnosis"),
@@ -196,25 +218,7 @@ def _p(cell):
         return re.sub(r"(?<![\d.])" + _PNUM + r"(?![\d])", lambda m: _p1(m.group(1)), cell)
 
 
-S5_LABELS = [("Model 4: + comorbidity and frailty block", "Model 4 without antidepressant use"),
-             ("Model 4b: individual conditions + antidepressant", "Model 4 with the seven conditions entered individually"),
-             ("Model 4b individual conditions", "Model 4 with the seven conditions entered individually"),
-             ("Model 4 + antidepressant use", "Model 4"), ("Model 4 + antidepressant (new primary)", "Model 4"),
-             ("Model 4 + antidepressant", "Model 4"), ("Model 4 + antidep", "Model 4"),
-             ("Model 3 (previous primary)", "Model 3"),
-             ("Model 4 + pseudo-class (most conservative)", "Model 4, symptom-based pseudo-class draws"),
-             ("Assignment-uncertainty correction under Model 4 (100 draws)",
-              "Symptom-based pseudo-class draws under Model 4 (100 draws)"),
-             ("under assignment correction", "with symptom-based pseudo-class draws")]
-
-
 def _text(cell, key=None):
-    if key == "Table S5":                        # labels as the manuscript defines Model 4 (antidepressant use included)
-        for a, b in S5_LABELS:
-            cell = cell.replace(a, b)
-        cell = re.sub(r"(-?\d+(?:\.\d+)?)% of excess risk removed",
-                      lambda m: (f"excess hazard (HR \u2212 1) {abs(float(m.group(1))):g}% "
-                                 + ("smaller" if float(m.group(1)) >= 0 else "larger")), cell)
     for a, b in CELL_TEXT:
         cell = cell.replace(a, b)
     cell = re.sub(r"\b((?:joint |design-based joint Wald |joint Wald |Wald )?P|BH|Bonferroni)( =)? " + _PNUM,
@@ -232,17 +236,6 @@ def _text(cell, key=None):
 def display_rows(key, rows):
     head = [TABLE_HEADERS.get(key, {}).get(h, HEADERS.get(h, h)) for h in rows[0]]
     body = [list(r) for r in rows[1:]]
-    if key == "Table S2" and {"HR", "lo", "hi"} <= set(rows[0]):   # one "HR (95% CI)" column, as in the other tables
-        i, j, k = (rows[0].index(c) for c in ("HR", "lo", "hi"))
-        for r in body:
-            r[i] = f"{float(r[i]):.2f} ({float(r[j]):.2f}\u2013{float(r[k]):.2f})" if r[i] not in ("", "NA") else r[i]
-        keep = [c for c in range(len(head)) if c not in (j, k)]
-        head = ["HR (95% CI)" if c == i else head[c] for c in keep]
-        body = [[r[c] for c in keep] for r in body]
-    if key == "Table S9":
-        mi = rows[0].index("model")
-        for r in body:
-            r[mi] = S9_MODELS.get(r[mi], r[mi])
     out = [head]
     for r in body:
         out.append([_p(c.strip()) if _is_p(head[n]) else _text(c, key) for n, c in enumerate(r)])
@@ -434,9 +427,9 @@ def build(md_path='manuscript/Manuscript.md', out='Manuscript_with_figures.docx'
 
 def build_additional_file(md_path='manuscript/Manuscript.md', out='Additional_file_1.docx',
                           title='Additional file 1', label_prefix='', intro=None):
-    """One supplementary file: figures S1 to S3 then tables S1 to S15, each with its manuscript legend.
-    BMC calls it Additional file 1; Nature Portfolio wants Supplementary Information and requires the
-    word "Supplementary" on every item label, which is what label_prefix supplies."""
+    """One supplementary file: the Supplementary Methods, then the supplementary figures and tables, each with
+    its manuscript legend. BMC calls it Additional file 1; Nature Portfolio wants Supplementary Information and
+    requires the word "Supplementary" on every item label, which is what label_prefix supplies."""
     import glob
     md = open(md_path, encoding='utf-8').read()
     legends = parse_legends(md)
@@ -450,13 +443,16 @@ def build_additional_file(md_path='manuscript/Manuscript.md', out='Additional_fi
     h = doc.add_heading(title, level=1)
     for r in h.runs:
         r.font.size = Pt(14); r.font.color.rgb = RGBColor(0, 0, 0)
-    para(doc, intro or 'Supplementary figures S1 to S3 and supplementary tables S1 to S15 for '
-         '"Symptom phenotypes and mortality in US cancer survivors: a cohort study".',
-         base=10, space_after=12)
-    for key in ['Figure S1', 'Figure S2', 'Figure S3']:
-        insert_figure(doc, key, legends, label=label_prefix + key)
+    figs = [k for k in FIG_FILES if k.startswith('Figure S')]
     keys = sorted(glob.glob('supplementary/TableS*.csv'),
                   key=lambda f: int(re.search(r'TableS(\d+)', f).group(1)))
+    para(doc, intro or f'Supplementary Methods, supplementary figures S1 to S{len(figs)} and supplementary tables '
+         f'S1 to S{len(keys)} for "{md.split(chr(10), 1)[0].lstrip("# ").strip()}".', base=10, space_after=12)
+    if Path(SUPP_METHODS).exists():
+        render_tail(doc, Path(SUPP_METHODS).read_text(encoding='utf-8'))
+        doc.add_page_break()
+    for key in figs:
+        insert_figure(doc, key, legends, label=label_prefix + key)
     for f in keys:
         key = 'Table S' + re.search(r'TableS(\d+)', f).group(1)
         TBL_FILES[key] = f
@@ -473,4 +469,4 @@ if __name__ == '__main__':
     print('inline items:', placed)
     print('legends found:', len(legends))
     add, n = build_additional_file()
-    print('wrote', add, 'with 3 figures and', n, 'tables')
+    print('wrote', add, 'with', len([k for k in FIG_FILES if k.startswith('Figure S')]), 'figures and', n, 'tables')

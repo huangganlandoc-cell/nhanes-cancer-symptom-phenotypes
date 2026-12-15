@@ -12,7 +12,7 @@ Each variant writes submission/<folder>/manuscript_source.md (the derived markdo
 record) plus the Word files, figures and additional files, numbered in upload order, and copies the
 files to upload, under conventional names, into submission/<folder>/upload.
 """
-import argparse, datetime, json, re, shutil, subprocess, sys, tempfile
+import argparse, datetime, glob, json, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -48,16 +48,19 @@ def landscape(docx_path):
 
 
 def to_pdf(docx_path, out_dir):
-    """LibreOffice headless conversion; Nature Portfolio asks for the supplementary file as one PDF."""
-    subprocess.run(["soffice", "--headless", "--convert-to", "pdf", "--outdir", str(out_dir), str(docx_path)],
-                   check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    return Path(out_dir) / (Path(docx_path).stem + ".pdf")
+    """Exported by Microsoft Word; Nature Portfolio asks for the supplementary file as one PDF."""
+    import build_docx
+    return build_docx.word_pdf(docx_path, Path(out_dir) / (Path(docx_path).stem + ".pdf"))
 
 
 SOURCE = "manuscript/Manuscript.md"
-FIGS = ["figures/Figure1_symptom_phenotypes.png",
-        "figures/Figure2_survival_curves.png",
-        "figures/Figure3_sensitivity.png"]
+FIGS = ["figures/Figure1_analysis_flow.png",
+        "figures/Figure2_symptom_classes.png",
+        "figures/Figure3_survival_curves.png"]
+N_SUPP_FIGS = len(glob.glob("supplementary/FigureS*.png"))
+N_SUPP_TABLES = len(glob.glob("supplementary/TableS*.csv"))
+SUPP_LINE = (f"**Additional file 1.** Supplementary Methods, supplementary figures S1 to S{N_SUPP_FIGS} and supplementary "
+             f"tables S1 to S{N_SUPP_TABLES}, with their legends.\n\n**Additional file 2.** STROBE checklist for cohort studies.")
 
 
 # --------------------------------------------------------------------------- transforms
@@ -84,6 +87,8 @@ def rename_section(md, old, new):
 
 def supplementary_wording(md, style):
     """BMC cites 'Additional file 1: Table S1'; other journals cite 'Supplementary Table S1'."""
+    if style != "additional":
+        md = md.replace("Additional file 1: Supplementary Methods", "Supplementary Methods")
     if style == "supplementary":
         md = re.sub(r"Additional file 1: (Tables?|Figs?\.) S", r"Supplementary \1 S", md)
         md = md.replace("**Additional file 1.**", "**Supplementary Material 1.**")
@@ -116,12 +121,10 @@ def supplementary_wording(md, style):
         manifest = re.sub(r"^\|\s*Supplementary (Figure|Table) (S\d+)\s*\|", r"| \1 \2 |",
                           manifest, flags=re.M)              # the manifest keys must stay as build_docx wants
         body = body.replace("## Supplementary information", "## Supplementary Information")
-        body = body.replace("**Additional file 1.** Supplementary figures S1 to S3 and supplementary "
-                            "tables S1 to S15, with their legends.\n\n**Additional file 2.** STROBE "
-                            "checklist for cohort studies.",
-                            "Supplementary Information accompanies this paper: Supplementary Figs. S1 to "
-                            "S3 and Supplementary Tables S1 to S15 with their legends, followed by the "
-                            "STROBE checklist for cohort studies.")
+        body = body.replace(SUPP_LINE,
+                            f"Supplementary Information accompanies this paper: Supplementary Methods, Supplementary "
+                            f"Figs. S1 to S{N_SUPP_FIGS} and Supplementary Tables S1 to S{N_SUPP_TABLES} with their "
+                            f"legends, followed by the STROBE checklist for cohort studies.")
         body = body.replace("(Additional file 2)", "(Supplementary Information)")
         md = body + sep + manifest
         assert "Additional file" not in md, "an Additional file reference survived the Nature transform"
@@ -161,16 +164,7 @@ def upload_folder(out, supp):
             d = Document(str(dst))
             build_docx.set_properties(d, dst)
             d.save(str(dst))
-        elif f.suffix == ".pdf":
-            from pypdf import PdfReader, PdfWriter
-            reader = PdfReader(str(f))
-            writer = PdfWriter()
-            writer.append(reader)
-            meta = {k: v for k, v in (reader.metadata or {}).items()}
-            meta["/Title"] = stem
-            writer.add_metadata(meta)
-            writer.write(str(dst)); writer.close()
-        else:
+        else:                                  # PDFs are Word's exports and are copied untouched (no pypdf rewrite)
             shutil.copy(f, dst)
     return up
 
@@ -271,14 +265,15 @@ def build(key, out_root=Path("submission")):
                                                                                               "Additional file 1")
     prefix = "Supplementary " if combined else ""
     if combined:
-        intro = ('Supplementary Figures S1 to S3, Supplementary Tables S1 to S15 and the STROBE checklist for '
-                 f'cohort studies, for "{title_text}".')
+        intro = (f'Supplementary Methods, Supplementary Figures S1 to S{N_SUPP_FIGS}, Supplementary Tables S1 to '
+                 f'S{N_SUPP_TABLES} and the STROBE checklist for cohort studies, for "{title_text}".')
     elif v["supp"] == "wiley":
-        intro = f'Figures S1–S3 and Tables S1–S15 for "{title_text}".'
+        intro = f'Supplementary Methods, Figures S1–S{N_SUPP_FIGS} and Tables S1–S{N_SUPP_TABLES} for "{title_text}".'
     else:
-        intro = f'Supplementary figures S1 to S3 and supplementary tables S1 to S15 for "{title_text}".'
+        intro = (f'Supplementary Methods, supplementary figures S1 to S{N_SUPP_FIGS} and supplementary tables S1 to '
+                 f'S{N_SUPP_TABLES} for "{title_text}".')
     strobe = Path("supporting/STROBE_checklist_EN.md").read_text(encoding="utf-8")
-    line = "Manuscript: Symptom phenotypes and mortality in US cancer survivors: a cohort study."
+    line = "Manuscript: Symptom classes and mortality in US cancer survivors: a cohort study."
     assert line in strobe, "STROBE checklist title line changed"
     strobe = strobe.replace(line, f"Manuscript: {title_text}.")
     strobe = strobe.replace('Title: "a cohort study"', f'Title: "{title_text.split(": ")[-1]}"')
@@ -305,10 +300,10 @@ def build(key, out_root=Path("submission")):
             for f in parts:
                 writer.append(str(f))
             from pypdf import PdfReader
-            src_meta = PdfReader(str(parts[0])).metadata or {}   # the pages are LibreOffice's; the merge adds none
+            src_meta = PdfReader(str(parts[0])).metadata or {}   # the pages are Word's; the merge adds none
             writer.add_metadata({"/Title": "06_Supplementary_Information", "/Author": "Yongyong Bao",
-                                 "/Producer": src_meta.get("/Producer") or "LibreOffice",
-                                 "/Creator": src_meta.get("/Creator") or "Writer"})
+                                 "/Producer": src_meta.get("/Producer") or "Microsoft Word",
+                                 "/Creator": src_meta.get("/Creator") or "Microsoft Word"})
             writer.write(str(out / "06_Supplementary_Information.pdf")); writer.close()
         else:
             import fill_strobe_pages

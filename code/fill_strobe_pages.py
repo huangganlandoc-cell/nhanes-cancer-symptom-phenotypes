@@ -1,38 +1,59 @@
 """Fill the Page column of the STROBE checklist from a built manuscript file.
 
 The checklist ships with that column blank because page numbers only exist once the manuscript has
-been laid out. This paginates the built .docx with LibreOffice, finds the page each heading, figure
-caption and table caption falls on, and resolves every "Where reported" entry against that index.
+been laid out. This paginates the built .docx with Microsoft Word (build_docx.word_pdf, so that the pages
+match the file submitted), finds the page each heading, figure caption and table caption falls on, and
+resolves every "Where reported" entry against that index.
 
     python3 code/fill_strobe_pages.py submission/Scientific_Reports/02_Manuscript.docx out.md
 """
-import re, subprocess, sys, tempfile
+import re, sys, tempfile
 from pathlib import Path
+
+import build_docx
 
 SI = "Supplementary Information"
 # "Where reported" entries that name a paragraph rather than a heading are located by a sentence in that paragraph
 # (matched case-insensitively in the paginated text); the checklist itself shows only the entry.
 ANCHORS = {
     "introduction, final paragraph": ["we therefore applied latent class analysis"],
-    "methods: statistical analysis, required sample size": ["required sample size for a confirmatory study"],
-    "discussion, final paragraph": ["detecting it with 80% power"],
-    "discussion, penultimate paragraphs": ["this study has several limitations"],
-    "results: cohort characteristics, excluded survivors": ["excluded for incomplete symptom data"],
-    "discussion, comparison with the prior classification": ["reproducing the classification of lan"],
+    "discussion, first paragraph": ["hazard ratios of the three symptom classes"],
+    "discussion, limitations paragraph": ["cancer and symptoms were self-reported at a single examination"],
+    "discussion, final paragraph": ["pooled cohorts that administer the full phq-9"],
+    "results: participants, excluded survivors": ["excluded for incomplete symptom data"],
+    "discussion, earlier analyses of this survey": ["the two earlier analyses of this survey that combined"],
 }
+
+
+def page_lines(pdf):
+    """The printed lines of each page, rebuilt from word positions. Line numbers in the left margin are dropped:
+    plain text extraction splices them into the headings and sentences of a line-numbered manuscript."""
+    import fitz  # PyMuPDF
+    pages = []
+    with fitz.open(str(pdf)) as doc:
+        for page in doc:
+            words = page.get_text("words")
+            text_left = min((w[0] for w in words if not w[4].isdigit()), default=0)
+            rows = {}
+            for w in words:
+                if w[4].isdigit() and w[2] < text_left - 2:
+                    continue
+                yc = (w[1] + w[3]) / 2
+                key = next((k for k in rows if abs(k - yc) < 3), yc)
+                rows.setdefault(key, []).append(w)
+            pages.append([" ".join(w[4] for w in sorted(rows[k], key=lambda w: w[0])) for k in sorted(rows)])
+    return pages
 
 
 def page_index(docx_path):
     """{heading or caption label -> first page it appears on}, 1-based, from the PDF rendering."""
-    from pypdf import PdfReader
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(["soffice", "--headless", "--convert-to", "pdf", "--outdir", tmp, str(docx_path)],
-                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         pdf = Path(tmp) / (Path(docx_path).stem + ".pdf")
-        pages = [p.extract_text() for p in PdfReader(str(pdf)).pages]
-    index = {"\x00pages": [re.sub(r"\s+", " ", p.replace("-\n", "")).lower() for p in pages]}
-    for n, text in enumerate(pages, start=1):
-        for line in (l.strip() for l in text.split("\n")):
+        pages = page_lines(build_docx.word_pdf(docx_path, pdf))
+    # Word breaks lines only at spaces and real hyphens, so a hyphen at a line end is kept
+    index = {"\x00pages": [re.sub(r"\s+", " ", "\n".join(p).replace("-\n", "-")).lower() for p in pages]}
+    for n, lines in enumerate(pages, start=1):
+        for line in (l.strip() for l in lines):
             cap = re.match(r"^((?:Figure|Table) \d+)\.", line)
             key = cap.group(1) if cap else line
             if key and len(key) < 80:
