@@ -1,9 +1,9 @@
 cff-version: 1.2.0
 message: "If you use this code, please cite it as below."
-title: "Analysis code for \"Symptom phenotypes and mortality in US cancer survivors: a cohort study\""
+title: "Analysis code for \"Symptom classes and mortality in US cancer survivors: a cohort study\""
 type: software
-version: 1.0.0
-date-released: "2026-09-25"
+version: 2.0.0
+date-released: "2026-12-14"
 license: MIT
 repository-code: "https://github.com/huangganlandoc-cell/nhanes-cancer-symptom-phenotypes"
 doi: "10.5281/zenodo.22970535"
@@ -26,3 +26,4 @@ keywords:
   - NHANES
   - survey-weighted Cox regression
   - three-step estimator
+  - multiple imputation

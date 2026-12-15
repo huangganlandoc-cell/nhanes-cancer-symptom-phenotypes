@@ -1,23 +1,80 @@
-# Symptom phenotypes and mortality in US cancer survivors
+# Symptom classes and mortality in US cancer survivors
 
-Analysis code for the manuscript *Symptom phenotypes and mortality in US cancer survivors: a
-cohort study* (NHANES 2005–2018 with NCHS linked mortality follow-up through 2019).
+Analysis code for the manuscript *Symptom classes and mortality in US cancer survivors: a cohort study*
+(NHANES 2005–2018 with NCHS linked mortality follow-up through 2019). The manuscript was first submitted as
+*Symptom phenotypes and mortality in US cancer survivors: a cohort study*.
 
-Archived at Zenodo: https://doi.org/10.5281/zenodo.22970535 (this DOI always resolves to the newest version; each version has its own DOI on the Zenodo page). The code is released under the MIT License.
+Archived at Zenodo: https://doi.org/10.5281/zenodo.22970535 (this DOI always resolves to the newest version; each version has its own DOI on the Zenodo page). Version 1.1.0 is the code of the submitted manuscript; version 2.0.0 adds the analyses of the revision. The code is released under the MIT License.
 
-The repository contains code only. It contains no NHANES data: the survey files and the public-use
-linked mortality files are downloaded from the CDC by the first stage of the pipeline.
+The repository contains code and the analysis plans. It contains no NHANES data: the survey files and the
+public-use linked mortality files are downloaded from the CDC by the first stage of the pipeline.
 
 - NHANES data: https://wwwn.cdc.gov/nchs/nhanes/
-- NCHS public-use linked mortality files: https://www.cdc.gov/nchs/data-linkage/mortality-public.htm
+- NCHS public-use linked mortality files: https://www.cdc.gov/nchs/linked-data/mortality-files/
 
 ## Requirements
 
-- R 4.6 with `survey`, `survival`, `poLCA`, `rms`, `nnet` and `parallel`.
-- Python 3.11+ with `pandas`, `numpy`, `statsmodels`, `matplotlib` and `requests` (for the download). Figures 1, 2 and S1–S3 are byte-identical
-  to the submitted PNGs only with matplotlib 3.11.0; other versions give visually equivalent files.
+- R 4.6 with `survey`, `survival`, `poLCA`, `rms`, `nnet` and `parallel`; the revision also needs `mice`, `mitools` and
+  `mitml`.
+- Python 3.11+ with `pandas`, `numpy`, `statsmodels`, `matplotlib` and `requests` (for the download). Figures 1, 2 and S1–S3
+  of the submitted version are byte-identical to the submitted PNGs only with matplotlib 3.11.0; other versions give
+  visually equivalent files.
 
-## Reproducing the analysis
+## The revised analysis (version 2.0.0)
+
+The analyses of the revised manuscript are in `code/revision/` and follow the plan committed before any of them
+was run, `analysis_plans/revision_plan_2026-12-12.md`; departures from it are listed at its end. The earlier plan
+of 18 September 2026 is deposited in the same folder (Chinese original and English translation).
+
+Run from the repository root:
+
+```bash
+zsh code/run_pipeline.sh download cohort lca core   # once: the public files, the Model 4 covariates, the submitted classes
+zsh code/revision/run_revision.sh                   # every stage of the revision
+```
+
+The revision takes three files from the first command: the latent class fit of the submitted version
+(`data/derived/lca_fits_cancer.rds`, for the check of the new algorithm and the matching of the classes), the Model 4
+covariates (`nhanes_model4_covariates.csv`) and the analysis frame of the submitted version (`analysis_frame.rds`, for
+the comparison of the classes and the decomposition). Single stages can be named, for example
+`zsh code/revision/run_revision.sh tables figures`; intermediate results go to `data/derived_v2/` and `revision/output/`.
+With 15 worker processes (`NCORES`) on an 18-core machine, the corrected estimates took 11 hours, the simulation 27 hours
+and the grid 13 hours; the other stages take about ten minutes together. An interrupted simulation resumes where it stopped.
+
+| Stage | Script | What it does |
+|---|---|---|
+| `cohort` | `rev_00_cohort.py` | Cohort of 3,268 survivors with the corrected codings: physical activity with days per week, first-diagnosed cancer by earliest age at diagnosis, heart disease death, sleep duration harmonised across the 2015 change of question |
+| `measurement` | `rev_01_measurement.R` | Survey-weighted latent class models with one to five classes (pseudo-maximum likelihood, EM), the implementation check against `poLCA`, labelling rule, error matrix, bivariate residuals |
+| `impute` | `rev_02_impute.R` | Multiple imputation by chained equations, 20 imputations |
+| `primary` | `rev_03_primary.R` | Primary analysis (Model 3, modal assignment, Holm within the primary family) and Models 1, 2 and 4; the cohort excluding survivors of skin cancer only |
+| `configuration` | `rev_04_configuration.R` | Classes with the summed PHQ-9 score, Harrell's C with bootstrap intervals, deaths needed for a future study |
+| `corrected` | `rev_05_corrected.R` (`fit`, `jk`, `boot`, `combine`) | Maximum-likelihood three-step estimator with a ridge penalty in every fit; jackknife (214) and bootstrap (500) replicates repeating all three steps |
+| `simulation` | `rev_06_simulation.R` (`run`, `summarise`) | Simulation study (ADEMP), three scenarios of 500 data sets; chooses the interval method by the rule of the plan |
+| `grid` | `rev_07_grid.R` (`point`, `var`, `table`) | Sensitivity grid of 72 specifications |
+| `exploratory` | `rev_08_exploratory.R` | Causes of death and cumulative incidence, selection weighting, age, cycle, period, landmarks, subgroups, proportional hazards, E-values, an earlier classification of this survey |
+| `table1`, `excluded` | `rev_09_table1.R`, `rev_12_excluded.R` | Table 1, survival curves, excluded against included survivors |
+| `decomposition` | `rev_13_decomposition.R` | Diagnostic for the response to reviewers: from the specification of the submitted version to the primary analysis, one change at a time |
+| `tables`, `figures` | `rev_11_tables.py`, `rev_10_figures.py` | Every table and figure of the revised manuscript |
+
+Shared functions are in `code/revision/rev_functions.R`. The classes are labelled in the code as in the revised
+manuscript: `Low`, `SleepDisturbance`, `MixedSymptom` and `High`.
+
+Reproducibility (checked on 14 December 2026; macOS, R 4.6.1, Python 3.14, matplotlib 3.10.8): in a fresh clone with a
+fresh download, every stage except the replicates of the corrected estimates, the simulation and the variances of the grid
+was run in full, and every output was byte-identical to the file used for the revised manuscript. Of the stages that take
+many hours, a sample was rerun (7 jackknife and 7 bootstrap replicates of the corrected estimates, 8 simulated data sets,
+and 2 bootstrap replicates of the grid for one measurement model) and was identical to the saved results. With the saved
+results for the rest, every table and figure was byte-identical.
+
+## The submitted version (version 1.1.0)
+
+The rest of this file describes the pipeline of the submitted manuscript, which `zsh code/run_pipeline.sh`
+reproduces. Its analysis scripts are kept as they were run, with the codings that the revision corrects (section 1 of
+the revision plan): `build_cohort.py` builds the cohort file of the submitted version, `revision/rev_00_cohort.py` the
+corrected one. In these scripts the two intermediate classes carry the code labels `Insomnia-fatigue` and
+`Hypersomnia-somatic`; these are the classes the submitted manuscript called sleep-fatigue and somatic-depressive.
+Because this pipeline writes its own tables and figures to `tables/`, `supplementary/` and `figures/`, run it in full in a
+separate clone from the revision.
 
 Run from the repository root (all scripts are in `code/`):
 
@@ -78,4 +135,5 @@ control the number of worker processes; the pipeline keeps each process to one B
   the correct columns, and every analysis was rerun on the corrected data (2026-09-25).
 - `build_docx.py`, `build_journal_variant.py`, `build_references.py`, `fill_strobe_pages.py` and
   `sync_bilingual.py` assemble the submission files from the manuscript source, which is not part
-  of this repository.
+  of this repository. They follow the revised manuscript and need `python-docx`, `pypdf` and `PyMuPDF`, and a
+  Word-to-PDF converter named by the environment variable `WORD2PDF`.

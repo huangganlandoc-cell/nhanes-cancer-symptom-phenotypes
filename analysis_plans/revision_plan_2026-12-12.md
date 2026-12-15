@@ -276,3 +276,46 @@ results remain in the submitted version and in code release v1.1.0.
 ## Deviation log
 
 (Entries are appended here with their date and reason.)
+
+- 12 December 2026. Multiple imputation (section 3). Physical activity was not collected in 2005–2006. In the
+  imputation model the activity indicator was set to 0 for that cycle as a placeholder, with survey cycle among the
+  predictors, and the three-level variable (active, inactive, not collected) was formed after imputation. Survivors
+  of unknown cancer type have no age at diagnosis; their years since diagnosis were imputed, and the unknown-type
+  indicator was dropped from that imputation model as collinear.
+- 12 December 2026. Measurement model (section 2.3). The check of the plan (EM from the published solution with
+  unit weights reproduces the `poLCA` solution within 1e-4) was passed, with a largest difference of 1.5e-7. The
+  best of 50 random starts with unit weights differed from the published solution by up to 1.6e-4 at the stopping
+  rule of 1e-10 and by 7e-7 when iterated further (code/revision/rev_01_measurement.R reports both).
+- 12 December 2026. Discrimination (section 6.2). The four knots of the PHQ-9 spline were placed at the 5th, 35th,
+  65th and 95th percentiles (0, 1, 3 and 14 points). The bootstrap used seed 20261217, which the plan did not state.
+  Participants with a replicate weight of zero were left out of the fit in that replicate.
+- 12 December 2026. Corrected estimates (section 5). Replicate fits that stopped at the limit of 3,000 iterations
+  were kept in the replicate variances; a fit that failed would have been dropped, and none did. The bootstrap
+  percentile intervals are the 2.5th and 97.5th percentiles of the replicate estimates pooled over the 20
+  imputations; the plan did not say how percentile intervals combine across imputations.
+- 12 December 2026. Simulation (section 7). The bootstrap replicates used seed 20261218, which the plan did not
+  state. "If no method reaches 90% in either scenario" was implemented as: no method has a coverage of at least 90%
+  in both S1 and S2.
+- 12 December 2026. Sensitivity grid (section 8). The bootstrap replicates of the corrected cells used seed 20261219,
+  which the plan did not state.
+- 12 December 2026. Exploratory analyses (section 9). Within subgroups and periods, factor levels with no members
+  were dropped, and where the reference level was empty the most common level became the reference. The
+  proportional-hazards check used an indicator of each non-reference class in the later period. The subgroups are
+  those specified originally, with sex omitted from Model 2 in subgroups defined by sex or by a sex-specific cancer.
+- 12 December 2026. Not in the plan: a decomposition of the change from the estimate of the submitted version to the
+  primary estimate, for the response to reviewers (code/revision/rev_13_decomposition.R), and the comparison of
+  excluded with included survivors rerun with the proxy status counted over all 511 (code/revision/rev_12_excluded.R);
+  and, in the note to Table S7, the bootstrap standard error of the Model 3 high-burden log hazard ratio without the
+  one replicate in which that log hazard ratio was below -17, to explain the width of its interval.
+- 12 December 2026. Figures 3 and S4 are drawn to 12 years after examination; beyond that, fewer than 25 survivors
+  remain at risk in some classes.
+- 14 December 2026. Simulation (section 7). Coverage closest to 95% was judged for the mixed-symptom class, the
+  focus estimand, as the sum of the absolute differences from 95% in S1 and S2, as implemented in
+  code/revision/rev_06_simulation.R before the simulation was run; over all three classes, bootstrap percentile
+  intervals were also the closest.
+- 14 December 2026. Sensitivity grid (section 8). As for the corrected estimates, replicate fits that stopped at the
+  iteration limit were kept (934 of the 18,000 bootstrap fits), and percentile intervals pooled the replicate
+  estimates over the five imputations.
+- 14 December 2026. Code labels (section 1.7). The scripts of this revision label the classes as the manuscript does.
+  The scripts of the submitted version keep the labels they were run with, so that they still reproduce that version;
+  code/README.md gives the correspondence.
